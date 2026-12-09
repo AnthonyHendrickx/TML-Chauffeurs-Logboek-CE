@@ -1,0 +1,2191 @@
+```html
+<!DOCTYPE html>
+<html lang="nl" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="description" content="ChauffeursLog NL - Dagelijkse urenverantwoording, kilometerregistratie, trailerbeheer en Rijtijdenbesluit monitor voor vrachtwagenchauffeurs.">
+    <title>ChauffeursLog NL | Uren & Rijtijden</title>
+
+    <!-- Dynamisch Manifest voor Android PWA installatie -->
+    <link id="pwa-manifest" rel="manifest" href="">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Cpath d='M96 160h224v160H96z' fill='%23f59e0b'/%3E%3Cpath d='M320 208h64l32 48v64h-96z' fill='%2338bdf8'/%3E%3Ccircle cx='160' cy='344' r='40' fill='%23e2e8f0'/%3E%3Ccircle cx='160' cy='344' r='20' fill='%230f172a'/%3E%3Ccircle cx='368' cy='344' r='40' fill='%23e2e8f0'/%3E%3Ccircle cx='368' cy='344' r='20' fill='%230f172a'/%3E%3C/svg%3E">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['system-ui', '-apple-system', 'Segoe UI', 'Roboto', 'sans-serif'],
+                        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Phosphor Icons (met lokale fallback) -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        body {
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        /* Verberg scrollbars in horizontale navigatie maar behoud scrollfunctie */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* Grote aanraakvlakken voor in de cabine */
+        input, select, button {
+            touch-action: manipulation;
+        }
+        /* Kentekenplaat styling */
+        .nl-plate-band {
+            background-color: #1d4ed8;
+            color: white;
+        }
+        /* Basis fallback stijlen voor als Tailwind CDN offline niet laadt in APK */
+        .fallback-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-style: normal;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen pb-24 transition-colors duration-200">
+
+    <!-- Notificatie Toast / Berichtvenster (vervangt alert) -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+    <!-- Top Header Bar -->
+    <header class="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 py-3 shadow-sm">
+        <div class="max-w-2xl mx-auto flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-md shadow-amber-500/20 font-extrabold text-lg">
+                    🚛
+                </div>
+                <div>
+                    <div class="flex items-center gap-1.5">
+                        <h1 class="font-extrabold text-base sm:text-lg tracking-tight leading-none">ChauffeursLog <span class="text-amber-500">NL</span></h1>
+                        <span id="offline-badge" class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">Offline Ready</span>
+                    </div>
+                    <p id="header-date-subtitle" class="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">Vandaag</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+                <!-- Direct Bestand Downloaden Knop (voor APK bouw) -->
+                <button onclick="downloadAppHtmlFile()" title="Download als los HTML bestand voor APK" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-sky-500 font-bold text-sm transition active:scale-95">
+                    ⬇️
+                </button>
+                <!-- Installatie Help Knop -->
+                <button onclick="openModal('install-modal')" title="Installeer op Android" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-amber-500 font-bold text-sm transition active:scale-95">
+                    📱
+                </button>
+                <!-- Dag / Nacht Modus Toggle -->
+                <button onclick="toggleTheme()" id="theme-toggle-btn" title="Wissel Dag/Nacht cabine-modus" class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-amber-400 font-bold text-sm transition active:scale-95">
+                    <span id="theme-icon">☀️</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="max-w-2xl mx-auto px-3 sm:px-4 pt-4 space-y-4">
+
+        <!-- Datum Selector & Snel Overzicht Banner -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+                <button onclick="changeDate(-1)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold active:scale-95" aria-label="Vorige dag">
+                    ◀
+                </button>
+                <div class="relative">
+                    <input type="date" id="active-date-picker" onchange="selectDate(this.value)" class="bg-slate-100 dark:bg-slate-800 font-bold text-sm sm:text-base px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+                <button onclick="changeDate(1)" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 font-bold active:scale-95" aria-label="Volgende dag">
+                    ▶
+                </button>
+            </div>
+
+            <div class="flex items-center gap-3 ml-auto">
+                <div class="text-right">
+                    <span class="block text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Dagtotaal KM</span>
+                    <span id="top-total-km" class="font-mono font-extrabold text-lg text-amber-500">0 km</span>
+                </div>
+                <div class="h-8 w-[1px] bg-slate-200 dark:bg-slate-800"></div>
+                <div class="text-right">
+                    <span class="block text-[11px] uppercase tracking-wider text-slate-500 dark:text-slate-400 font-semibold">Rijtijd</span>
+                    <span id="top-drive-time" class="font-mono font-extrabold text-lg text-sky-500">00:00</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 1: DAGSTAAT & RITTEN (Hoofdscherm) -->
+        <div id="tab-dagstaat" class="space-y-4">
+
+            <!-- Compacte Rijtijdenbesluit Status Bar (Altijd zichtbaar bovenaan dagstaat) -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2">
+                        <span id="rtb-main-icon" class="text-lg">🛡️</span>
+                        <h2 class="font-bold text-sm sm:text-base">Rijtijdenbesluit (EG 561/2006)</h2>
+                    </div>
+                    <button onclick="switchTab('rijtijden')" class="text-xs font-semibold text-amber-500 hover:underline flex items-center gap-1">
+                        Details →
+                    </button>
+                </div>
+
+                <!-- Waarschuwingsbanner indien van toepassing -->
+                <div id="rtb-alert-box" class="hidden rounded-xl p-3 text-xs sm:text-sm font-semibold flex items-start gap-2.5">
+                    <span id="rtb-alert-text"></span>
+                </div>
+
+                <!-- 3 Voortgangsbalken -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <!-- Aaneengesloten rijtijd -->
+                    <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                        <div class="flex justify-between text-xs font-semibold mb-1">
+                            <span class="text-slate-500 dark:text-slate-400">Aaneengesloten</span>
+                            <span id="bar-cont-label" class="font-mono">0u00 / 4u30</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                            <div id="bar-cont-fill" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Dagelijkse rijtijd -->
+                    <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                        <div class="flex justify-between text-xs font-semibold mb-1">
+                            <span class="text-slate-500 dark:text-slate-400">Dagrijtijd</span>
+                            <span id="bar-daily-label" class="font-mono">0u00 / 9u00</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                            <div id="bar-daily-fill" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Totale diensttijd -->
+                    <div class="bg-slate-50 dark:bg-slate-800/60 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                        <div class="flex justify-between text-xs font-semibold mb-1">
+                            <span class="text-slate-500 dark:text-slate-400">Diensttijd</span>
+                            <span id="bar-shift-label" class="font-mono">0u00 / 13u00</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                            <div id="bar-shift-fill" class="h-full bg-sky-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Dienst, Trekker & Actieve Trailer Card -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-bold text-base flex items-center gap-2">
+                        🪪 Dienst & Voertuig
+                    </h2>
+                    <span id="shift-status-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">Niet gestart</span>
+                </div>
+
+                <!-- Trekker Kenteken & Actieve Trailer -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <!-- Trekker -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Kenteken Trekker</label>
+                        <div class="flex rounded-xl overflow-hidden border border-slate-300 dark:border-slate-700 focus-within:ring-2 focus-within:ring-amber-500">
+                            <div class="nl-plate-band px-2 flex flex-col items-center justify-center text-[9px] font-bold leading-tight select-none">
+                                <span>NL</span>
+                            </div>
+                            <input type="text" id="truck-plate" list="saved-trucks-list" placeholder="BV-12-XZ" oninput="handleShiftFieldChange()" class="w-full bg-amber-300/20 dark:bg-slate-800 px-3 py-2.5 font-mono font-extrabold uppercase text-base tracking-wider focus:outline-none">
+                            <datalist id="saved-trucks-list"></datalist>
+                        </div>
+                    </div>
+
+                    <!-- Actieve Trailer + Snel Wisselen -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">Huidige Trailer / Oplegger</label>
+                            <button onclick="openTrailerSwapModal()" class="text-xs font-bold text-amber-500 hover:text-amber-400 flex items-center gap-1">
+                                🔄 Wissel / Koppel
+                            </button>
+                        </div>
+                        <div class="flex gap-1.5">
+                            <input type="text" id="active-trailer" list="saved-trailers-list" placeholder="Kies of typ nr..." oninput="handleShiftFieldChange()" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 font-mono font-bold uppercase text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <datalist id="saved-trailers-list"></datalist>
+                            <button onclick="openModal('trailer-manage-modal')" title="Beheer favoriete trailers" class="px-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold">
+                                📋
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Dienst Start & Einde Tijden -->
+                <div class="grid grid-cols-2 gap-3 pt-1">
+                    <div class="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">Start Dienst</label>
+                            <button onclick="setNow('shift-start')" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/25 active:scale-95">NU</button>
+                        </div>
+                        <input type="time" id="shift-start" onchange="handleShiftFieldChange()" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 font-mono font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+
+                    <div class="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">Einde Dienst</label>
+                            <button onclick="setNow('shift-end')" class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500/25 active:scale-95">NU</button>
+                        </div>
+                        <input type="time" id="shift-end" onchange="handleShiftFieldChange()" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 font-mono font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                </div>
+
+                <!-- Dienst Begin & Eind Kilometerstand -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                        <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Begin KM-stand Dienst</label>
+                        <input type="number" inputmode="numeric" id="shift-start-km" placeholder="Bijv. 452100" oninput="handleShiftFieldChange()" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 font-mono font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+
+                    <div class="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                        <div class="flex items-center justify-between mb-1.5">
+                            <label class="text-xs font-semibold text-slate-500 dark:text-slate-400">Eind KM-stand Dienst</label>
+                            <button onclick="syncEndKmFromLastStop()" title="Neem laatste stop eind-km over" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500/25">Auto</button>
+                        </div>
+                        <input type="number" inputmode="numeric" id="shift-end-km" placeholder="Automatisch / handmatig" oninput="handleShiftFieldChange()" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-2.5 py-2 font-mono font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Stops & Ritten Logboek Sectie -->
+            <section class="space-y-3">
+                <div class="flex items-center justify-between px-1">
+                    <h2 class="font-bold text-base flex items-center gap-2">
+                        📍 Ritten & Stops Logboek
+                        <span id="stops-count-badge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">0</span>
+                    </h2>
+
+                    <button onclick="openStopModal()" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20 flex items-center gap-1.5 active:scale-95 transition">
+                        + Nieuwe Stop / Rit
+                    </button>
+                </div>
+
+                <!-- Snelknoppen voor directe actie -->
+                <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                    <button onclick="openStopModal('Rijden')" class="shrink-0 px-3 py-2 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30 font-bold text-xs flex items-center gap-1.5 active:scale-95">
+                        🚛 + Rijden
+                    </button>
+                    <button onclick="openStopModal('Laden')" class="shrink-0 px-3 py-2 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 font-bold text-xs flex items-center gap-1.5 active:scale-95">
+                        📦 + Laden
+                    </button>
+                    <button onclick="openStopModal('Lossen')" class="shrink-0 px-3 py-2 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 border border-purple-500/30 font-bold text-xs flex items-center gap-1.5 active:scale-95">
+                        🏭 + Lossen
+                    </button>
+                    <button onclick="openStopModal('Pauze/Rust')" class="shrink-0 px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-bold text-xs flex items-center gap-1.5 active:scale-95">
+                        ☕ + Pauze
+                    </button>
+                    <button onclick="openStopModal('Dagelijkse Rust')" class="shrink-0 px-3 py-2 rounded-xl bg-teal-500/15 text-teal-600 dark:text-teal-400 border border-teal-500/30 font-bold text-xs flex items-center gap-1.5 active:scale-95">
+                        🛏️ + Rusten
+                    </button>
+                    <button onclick="openTrailerSwapModal()" class="shrink-0 px-3 py-2 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 font-bold text-xs flex items-center gap-1.5 active:scale-95">
+                        🔗 Aan/Afkoppelen
+                    </button>
+                </div>
+
+                <!-- Lijst met gelogde stops/ritten -->
+                <div id="stops-list-container" class="space-y-2.5">
+                    <!-- Dynamisch gevuld via JS -->
+                </div>
+            </section>
+        </div>
+
+        <!-- TAB 2: RIJTIJDENBESLUIT MONITOR (Uitgebreid) -->
+        <div id="tab-rijtijden" class="hidden space-y-4">
+            <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 class="font-bold text-lg">Rij- en Rusttijden Monitor</h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Conform EU Verordening 561/2006 & Arbeidstijdenbesluit Vervoer</p>
+                    </div>
+                    <span class="text-2xl">⚖️</span>
+                </div>
+
+                <!-- 10-uurs verlenging toggle -->
+                <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+                    <div>
+                        <span class="font-bold text-sm block">Verlengde dagelijkse rijtijd (10 uur)</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400">Mag maximaal 2x per kalenderweek gebruikt worden</span>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer shrink-0">
+                        <input type="checkbox" id="extended-driving-toggle" onchange="handleShiftFieldChange()" class="sr-only peer">
+                        <div class="w-12 h-7 bg-slate-300 peer-focus:outline-none rounded-full peer dark:bg-slate-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-amber-500"></div>
+                    </label>
+                </div>
+
+                <!-- Gedetailleerde kaarten -->
+                <div id="rtb-detailed-cards" class="space-y-3">
+                    <!-- Gevuld door JS -->
+                </div>
+
+                <!-- Uitleg regels blok -->
+                <div class="bg-slate-100 dark:bg-slate-800/40 rounded-xl p-3.5 text-xs text-slate-600 dark:text-slate-400 space-y-1.5 border border-slate-200/60 dark:border-slate-800">
+                    <p class="font-bold text-slate-800 dark:text-slate-200">ℹ️ Belangrijkste regels op een rij:</p>
+                    <ul class="list-disc pl-4 space-y-1">
+                        <li><strong>Aaneengesloten rijtijd:</strong> Max. 4 uur en 30 minuten rijden, daarna verplicht minstens 45 min pauze (of gesplitst in eerst min. 15 min + later min. 30 min).</li>
+                        <li><strong>Dagelijkse rijtijd:</strong> Standaard max. 9 uur per dag (max. 2x per week te verlengen tot 10 uur).</li>
+                        <li><strong>Dagelijkse rust & diensttijd:</strong> Normale rust is 11 uur (max. 13 uur diensttijd). Verkorte rust is 9 uur (max. 3x tussen twee wekelijkse rusttijden = max. 15 uur diensttijd).</li>
+                    </ul>
+                </div>
+            </section>
+        </div>
+
+        <!-- TAB 3: OVERZICHT, HISTORIE & EXPORT -->
+        <div id="tab-overzicht" class="hidden space-y-4">
+            <!-- Dagtotalen Samenvatting -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-4">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-bold text-lg">Dagverantwoording & Export</h2>
+                    <span id="summary-date-label" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-500"></span>
+                </div>
+
+                <!-- KPI Grid -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div class="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">Gereden KM</span>
+                        <p id="sum-km" class="font-mono font-extrabold text-xl text-amber-500 mt-0.5">0 km</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">Rijtijd</span>
+                        <p id="sum-drive" class="font-mono font-extrabold text-xl text-sky-500 mt-0.5">00:00</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">Overig Werk</span>
+                        <p id="sum-work" class="font-mono font-extrabold text-xl text-purple-500 mt-0.5">00:00</p>
+                    </div>
+                    <div class="bg-slate-50 dark:bg-slate-800/60 p-3 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
+                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase">Pauze / Rust</span>
+                        <p id="sum-rest" class="font-mono font-extrabold text-xl text-emerald-500 mt-0.5">00:00</p>
+                    </div>
+                </div>
+
+                <!-- Gebruikte trailers overzicht -->
+                <div class="bg-slate-50 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-200/70 dark:border-slate-700/70 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Gebruikte trailer(s):</span>
+                    <div id="sum-trailers" class="flex flex-wrap gap-1.5 font-mono text-xs font-bold">
+                        <span class="text-slate-400">-</span>
+                    </div>
+                </div>
+
+                <!-- Export Actie Knoppen -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                    <button onclick="saveDayReportToDevice()" class="p-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+                        📥 Opslaan op Interne Opslag
+                    </button>
+                    <button onclick="copyDaySummaryText()" class="p-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+                        💬 Kopieer voor App/Mail
+                    </button>
+                    <button onclick="exportDayCSV()" class="p-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+                        📄 Export Dag (CSV)
+                    </button>
+                    <button onclick="exportMonthCSV()" class="p-3 rounded-xl bg-slate-800 dark:bg-slate-700 hover:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-95 transition">
+                        📅 Export Maand (CSV)
+                    </button>
+                </div>
+
+                <!-- Back-up & Herstel van App-gegevens (JSON) -->
+                <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Interne Opslag Back-up (JSON):</span>
+                    <div class="flex gap-2">
+                        <button onclick="exportBackupJSON()" class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1.5">
+                            💾 Back-up Opslaan
+                        </button>
+                        <label class="cursor-pointer px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold flex items-center gap-1.5">
+                            📂 Back-up Herstellen
+                            <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Opgeslagen Werkdagen Historie -->
+            <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h3 class="font-bold text-base flex items-center gap-2">
+                        🕒 Opgeslagen Werkdagen
+                    </h3>
+                    <span id="history-count" class="text-xs text-slate-500 font-semibold">0 dagen</span>
+                </div>
+                <div id="history-list" class="space-y-2">
+                    <!-- Dynamisch gevuld via JS -->
+                </div>
+            </section>
+        </div>
+
+    </main>
+
+    <!-- Bottom Navigation Bar (Mobiel-vriendelijk voor in de cabine) -->
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 px-2 py-1.5 shadow-lg">
+        <div class="max-w-2xl mx-auto grid grid-cols-3 gap-1">
+            <button onclick="switchTab('dagstaat')" id="nav-dagstaat" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl text-amber-500 bg-amber-500/10 font-bold transition">
+                <span class="text-lg leading-none mb-0.5">📋</span>
+                <span class="text-[11px]">Dagstaat</span>
+            </button>
+            <button onclick="switchTab('rijtijden')" id="nav-rijtijden" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold transition relative">
+                <span class="text-lg leading-none mb-0.5">⏱️</span>
+                <span class="text-[11px]">Rijtijdenwet</span>
+                <span id="nav-rtb-dot" class="hidden absolute top-1.5 right-1/3 w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse"></span>
+            </button>
+            <button onclick="switchTab('overzicht')" id="nav-overzicht" class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold transition">
+                <span class="text-lg leading-none mb-0.5">📤</span>
+                <span class="text-[11px]">Overzicht & Export</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ===================================================================== -->
+    <!-- MODALS                                                                -->
+    <!-- ===================================================================== -->
+
+    <!-- MODAL 1: Nieuwe / Bewerk Stop of Rit -->
+    <div id="stop-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-lg rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl max-h-[92vh] overflow-y-auto">
+            <div class="sticky top-0 bg-white dark:bg-slate-900 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between z-10">
+                <h3 id="stop-modal-title" class="font-extrabold text-lg">Nieuwe Stop / Rit Toevoegen</h3>
+                <button onclick="closeModal('stop-modal')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold">✕</button>
+            </div>
+
+            <form id="stop-form" onsubmit="saveStop(event)" class="p-5 space-y-4">
+                <input type="hidden" id="stop-id">
+
+                <!-- Activiteit Type -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Type Activiteit</label>
+                    <select id="stop-type" onchange="onStopTypeChange()" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-3 font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <option value="Rijden">🚛 Rijden (Traject)</option>
+                        <option value="Laden">📦 Laden</option>
+                        <option value="Lossen">🏭 Lossen</option>
+                        <option value="Aankoppelen">🔗 Trailer Aankoppelen</option>
+                        <option value="Afkoppelen">⛓️‍💥 Trailer Afkoppelen</option>
+                        <option value="Pauze/Rust">☕ Pauze (15 / 30 / 45 min)</option>
+                        <option value="Dagelijkse Rust">🛏️ Rusten (Dagelijkse / Wekelijkse rust)</option>
+                        <option value="Overig">📋 Overige werkzaamheden / Admin</option>
+                        <option value="Tanken">⛽ Tanken / AdBlue</option>
+                    </select>
+                </div>
+
+                <!-- Locatie / Klantnaam -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Locatie / Klant / Traject</label>
+                    <input type="text" id="stop-location" placeholder="Bijv. DC Albert Heijn Zaandam of A2 -> Utrecht" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-3 text-base font-medium focus:outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+
+                <!-- Tijden: Start & Eind -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs font-bold text-slate-500 dark:text-slate-400">Begintijd</label>
+                            <button type="button" onclick="setNow('stop-start-time')" class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-500">NU</button>
+                        </div>
+                        <input type="time" id="stop-start-time" required class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 font-mono font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="text-xs font-bold text-slate-500 dark:text-slate-400">Eindtijd</label>
+                            <button type="button" onclick="setNow('stop-end-time')" class="text-[11px] font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-500">NU</button>
+                        </div>
+                        <input type="time" id="stop-end-time" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 font-mono font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                    </div>
+                </div>
+
+                <!-- Begin- en Eindkilometerstand per stop/rit -->
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-700 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Kilometerregistratie</span>
+                        <span id="stop-calc-km-badge" class="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-500">+ 0 km</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Begin KM-stand</label>
+                            <input type="number" inputmode="numeric" id="stop-start-km" oninput="updateStopKmPreview()" placeholder="0" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 font-mono font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1">Eind KM-stand</label>
+                            <input type="number" inputmode="numeric" id="stop-end-km" oninput="updateStopKmPreview()" placeholder="0" class="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 font-mono font-bold text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Trailernummer bij deze stop/rit -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Trailernummer bij deze actie</label>
+                    <input type="text" id="stop-trailer" list="saved-trailers-list" placeholder="Optioneel / huidige trailer" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 font-mono font-bold uppercase text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+
+                <!-- Opmerking -->
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">Opmerking / CMR / Zegelnummer (optioneel)</label>
+                    <input type="text" id="stop-notes" placeholder="Bijv. Zegel 88412, 33 europallets geruild" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+
+                <div class="pt-2 flex gap-2.5">
+                    <button type="button" onclick="closeModal('stop-modal')" class="w-1/3 py-3.5 rounded-xl bg-slate-200 dark:bg-slate-800 font-bold text-sm">Annuleren</button>
+                    <button type="submit" class="w-2/3 py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20">Opslaan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: Snel Trailer Wisselen / Aan- & Afkoppelen -->
+    <div id="trailer-swap-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl">
+            <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 class="font-extrabold text-lg">🔄 Trailer Aan- / Afkoppelen</h3>
+                <button onclick="closeModal('trailer-swap-modal')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold">✕</button>
+            </div>
+
+            <form onsubmit="executeTrailerSwap(event)" class="p-5 space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Actie</label>
+                    <select id="swap-action" onchange="toggleSwapFields()" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-3 font-bold text-base">
+                        <option value="swap">🔄 Trailer Wisselen (Oude af, Nieuwe aan)</option>
+                        <option value="hook">🔗 Trailer Aankoppelen</option>
+                        <option value="unhook">⛓️‍💥 Trailer Afkoppelen (Losse trekker)</option>
+                    </select>
+                </div>
+
+                <div id="swap-old-group">
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Af te koppelen trailer</label>
+                    <input type="text" id="swap-old-trailer" readonly class="w-full bg-slate-200/70 dark:bg-slate-800/50 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 font-mono font-bold uppercase text-slate-500">
+                </div>
+
+                <div id="swap-new-group">
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Aan te koppelen trailernummer</label>
+                    <input type="text" id="swap-new-trailer" list="saved-trailers-list" placeholder="Kies of typ trailernr..." class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-3 font-mono font-bold uppercase text-base focus:outline-none focus:ring-2 focus:ring-amber-500">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Locatie</label>
+                    <input type="text" id="swap-location" placeholder="Bijv. Standplaats / Terminal / Klant" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3.5 py-2.5 text-base">
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">Tijdstip</label>
+                        <input type="time" id="swap-time" required class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 font-mono font-bold text-base">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1">KM-stand</label>
+                        <input type="number" inputmode="numeric" id="swap-km" required class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 font-mono font-bold text-base">
+                    </div>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-amber-500/20">
+                    Loggen & Trailer Bijwerken
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 3: Favoriete Trailers Beheren -->
+    <div id="trailer-manage-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 class="font-extrabold text-lg">Opgeslagen Trailers</h3>
+                <button onclick="closeModal('trailer-manage-modal')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold">✕</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <div class="flex gap-2">
+                    <input type="text" id="new-fav-trailer" placeholder="Bijv. TR-4402 of OP-99-BB" class="w-full bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl px-3 py-2.5 font-mono font-bold uppercase text-sm">
+                    <button onclick="addFavoriteTrailer()" class="px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-sm shrink-0">Toevoegen</button>
+                </div>
+                <div id="favorite-trailers-list" class="max-h-60 overflow-y-auto space-y-1.5">
+                    <!-- Gevuld via JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: Android Installatie & APK Pakket Instructies -->
+    <div id="install-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 class="font-extrabold text-lg">📱 Installeren als App / APK</h3>
+                <button onclick="closeModal('install-modal')" class="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 font-bold">✕</button>
+            </div>
+            <div class="p-5 space-y-4 text-sm max-h-[80vh] overflow-y-auto">
+                <div id="native-install-banner" class="hidden bg-emerald-500/15 border border-emerald-500/30 rounded-xl p-3.5 text-center space-y-2">
+                    <p class="font-bold text-emerald-500">Directe installatie beschikbaar!</p>
+                    <button onclick="triggerPwaInstall()" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-sm">Nu Installeren op Startscherm</button>
+                </div>
+
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                    <p class="font-bold text-amber-500">Optie A: Als los APK-pakket bouwen</p>
+                    <p class="text-xs text-slate-600 dark:text-slate-300">
+                        1. Klik hieronder op <strong>Download index.html</strong>.<br>
+                        2. Open op Windows het gratis programma <strong>Website 2 APK Builder</strong>.<br>
+                        3. Kies <em>Local HTML Website</em>, wijs de map met <code>index.html</code> aan en klik op <strong>Generate APK</strong>.
+                    </p>
+                    <button onclick="downloadAppHtmlFile()" class="w-full mt-2 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs">
+                        ⬇️ Download index.html voor APK
+                    </button>
+                </div>
+
+                <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                    <p class="font-bold text-emerald-500">Optie B: Direct via Chrome (PWA)</p>
+                    <p class="text-xs text-slate-600 dark:text-slate-300">
+                        Open deze pagina in Google Chrome op Android → tik rechtsboven op <strong>⋮</strong> → kies <strong>App installeren</strong>.
+                    </p>
+                </div>
+
+                <button onclick="closeModal('install-modal')" class="w-full py-3 rounded-xl bg-slate-200 dark:bg-slate-800 font-bold">Sluiten</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: Bevestigingsdialoog (vervangt confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4">
+            <h3 id="confirm-title" class="font-extrabold text-lg">Weet je het zeker?</h3>
+            <p id="confirm-message" class="text-sm text-slate-600 dark:text-slate-300"></p>
+            <div class="flex gap-2.5 pt-2">
+                <button onclick="closeModal('confirm-modal')" class="w-1/2 py-2.5 rounded-xl bg-slate-200 dark:bg-slate-800 font-bold text-sm">Annuleren</button>
+                <button id="confirm-yes-btn" class="w-1/2 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-sm">Verwijderen</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- JAVASCRIPT LOGICA                                                     -->
+    <!-- ===================================================================== -->
+    <script>
+        // =========================================================================
+        // 1. PWA MANIFEST, PNG ICON GENERATOR & LOS BESTAND DOWNLOADEN
+        // =========================================================================
+        function generatePngIconDataUrl(size) {
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = size;
+                canvas.height = size;
+                const ctx = canvas.getContext('2d');
+
+                const r = size * 0.22;
+                ctx.fillStyle = '#0f172a';
+                ctx.beginPath();
+                ctx.moveTo(r, 0);
+                ctx.lineTo(size - r, 0);
+                ctx.quadraticCurveTo(size, 0, size, r);
+                ctx.lineTo(size, size - r);
+                ctx.quadraticCurveTo(size, size, size - r, size);
+                ctx.lineTo(r, size);
+                ctx.quadraticCurveTo(0, size, 0, size - r);
+                ctx.lineTo(0, r);
+                ctx.quadraticCurveTo(0, 0, r, 0);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillRect(size * 0.18, size * 0.32, size * 0.44, size * 0.30);
+
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.moveTo(size * 0.63, size * 0.40);
+                ctx.lineTo(size * 0.76, size * 0.40);
+                ctx.lineTo(size * 0.83, size * 0.50);
+                ctx.lineTo(size * 0.83, size * 0.62);
+                ctx.lineTo(size * 0.63, size * 0.62);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#e2e8f0';
+                [0.31, 0.72].forEach(xRatio => {
+                    ctx.beginPath();
+                    ctx.arc(size * xRatio, size * 0.67, size * 0.075, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#0f172a';
+                    ctx.beginPath();
+                    ctx.arc(size * xRatio, size * 0.67, size * 0.035, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#e2e8f0';
+                });
+
+                return canvas.toDataURL('image/png');
+            } catch (e) {
+                return '';
+            }
+        }
+
+        (function initPWA() {
+            try {
+                const icon192 = generatePngIconDataUrl(192);
+                const icon512 = generatePngIconDataUrl(512);
+
+                const manifest = {
+                    name: "ChauffeursLog NL - Uren & Rijtijden",
+                    short_name: "ChauffeursLog",
+                    description: "Dagelijkse urenverantwoording, kilometerregistratie en Rijtijdenbesluit voor vrachtwagenchauffeurs.",
+                    start_url: window.location.href.split('#')[0],
+                    display: "standalone",
+                    background_color: "#0f172a",
+                    theme_color: "#0f172a",
+                    orientation: "portrait",
+                    icons: icon192 ? [
+                        { src: icon192, sizes: "192x192", type: "image/png", purpose: "any maskable" },
+                        { src: icon512, sizes: "512x512", type: "image/png", purpose: "any maskable" }
+                    ] : []
+                };
+                const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+                document.getElementById('pwa-manifest').setAttribute('href', URL.createObjectURL(manifestBlob));
+
+                if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+                    const swCode = `
+                        const CACHE_NAME = 'chauffeurslog-nl-v3';
+                        self.addEventListener('install', (e) => self.skipWaiting());
+                        self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+                        self.addEventListener('fetch', (e) => {
+                            e.respondWith(
+                                caches.match(e.request).then((cached) => {
+                                    return cached || fetch(e.request).then((response) => {
+                                        if (response && response.status === 200 && e.request.method === 'GET') {
+                                            const clone = response.clone();
+                                            caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+                                        }
+                                        return response;
+                                    }).catch(() => cached);
+                                })
+                            );
+                        });
+                    `;
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+                }
+            } catch (err) {
+                console.warn('PWA init info:', err);
+            }
+        })();
+
+        function downloadAppHtmlFile() {
+            const fullHtml = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            const blob = new Blob([fullHtml], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'index.html';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('index.html gedownload! Klaar om om te zetten naar APK.', 'success');
+        }
+
+        let deferredInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            document.getElementById('native-install-banner').classList.remove('hidden');
+        });
+
+        function triggerPwaInstall() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                deferredInstallPrompt.userChoice.then(() => {
+                    deferredInstallPrompt = null;
+                    document.getElementById('native-install-banner').classList.add('hidden');
+                });
+            }
+        }
+
+        // =========================================================================
+        // 2. STATE MANAGEMENT & LOCALSTORAGE
+        // =========================================================================
+        const STORAGE_KEY = 'chauffeurslog_nl_data_v1';
+
+        const defaultAppState = {
+            theme: 'dark',
+            savedTrucks: ['BV-42-XZ', '98-BPL-4'],
+            savedTrailers: ['OP-12-TR', 'OP-88-KL', 'TR-405', 'KOEL-09'],
+            days: {}
+        };
+
+        let appState = loadAppState();
+        let activeDate = getTodayISO();
+
+        function loadAppState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    return { ...defaultAppState, ...parsed };
+                }
+            } catch (e) {
+                console.error('Fout bij laden LocalStorage:', e);
+            }
+            return JSON.parse(JSON.stringify(defaultAppState));
+        }
+
+        function saveAppState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+            } catch (e) {
+                showToast('Waarschuwing: Opslaan in geheugen mislukt.', 'error');
+            }
+        }
+
+        function getTodayISO() {
+            const now = new Date();
+            const offset = now.getTimezoneOffset();
+            const local = new Date(now.getTime() - (offset * 60 * 1000));
+            return local.toISOString().split('T')[0];
+        }
+
+        function getOrCreateDay(dateStr) {
+            if (!appState.days[dateStr]) {
+                const sortedDates = Object.keys(appState.days).sort();
+                const prevDates = sortedDates.filter(d => d < dateStr);
+                let lastTruck = appState.savedTrucks[0] || '';
+                let lastTrailer = '';
+                let lastKm = '';
+
+                if (prevDates.length > 0) {
+                    const lastDay = appState.days[prevDates[prevDates.length - 1]];
+                    lastTruck = lastDay.truckPlate || lastTruck;
+                    lastTrailer = lastDay.activeTrailer || '';
+                    lastKm = lastDay.shiftEndKm || getLastKnownKmOfDay(lastDay) || '';
+                }
+
+                appState.days[dateStr] = {
+                    date: dateStr,
+                    truckPlate: lastTruck,
+                    activeTrailer: lastTrailer,
+                    shiftStart: '',
+                    shiftEnd: '',
+                    shiftStartKm: lastKm,
+                    shiftEndKm: '',
+                    extendedDriving: false,
+                    stops: []
+                };
+            }
+            return appState.days[dateStr];
+        }
+
+        // =========================================================================
+        // 3. HULPFUNCTIES VOOR TIJD, DATUM EN KILOMETERS
+        // =========================================================================
+        function formatDutchDate(dateStr) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dateObj = new Date(y, m - 1, d);
+            const options = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+            const formatted = dateObj.toLocaleDateString('nl-NL', options);
+            return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+        }
+
+        function timeToMinutes(timeStr) {
+            if (!timeStr || !timeStr.includes(':')) return null;
+            const [h, m] = timeStr.split(':').map(Number);
+            return (h * 60) + m;
+        }
+
+        function minutesToHHMM(totalMins) {
+            const mins = Math.max(0, Math.round(totalMins));
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+        }
+        function calcDurationMinutes(startStr, endStr, fallbackToNow = false) {
+            const s = timeToMinutes(startStr);
+            if (s === null) return 0;
+
+            let effectiveEndStr = endStr;
+            if (!effectiveEndStr && fallbackToNow) {
+                const now = new Date();
+                effectiveEndStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            }
+
+            const e = timeToMinutes(effectiveEndStr);
+            if (e === null) return 0;
+            return e >= s ? (e - s) : ((24 * 60 - s) + e);
+        }
+
+        function setNow(inputId) {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            const el = document.getElementById(inputId);
+            if (el) {
+                el.value = `${hh}:${mm}`;
+                el.dispatchEvent(new Event('change'));
+            }
+        }
+
+        function getLastKnownKmOfDay(day) {
+            let maxKm = Number(day.shiftStartKm) || 0;
+            if (day.stops && day.stops.length > 0) {
+                day.stops.forEach(s => {
+                    const sKm = Number(s.startKm) || 0;
+                    const eKm = Number(s.endKm) || 0;
+                    if (sKm > maxKm) maxKm = sKm;
+                    if (eKm > maxKm) maxKm = eKm;
+                });
+            }
+            return maxKm > 0 ? maxKm : '';
+        }
+
+        function calculateTotalDayKm(day) {
+            let stopsKm = 0;
+            day.stops.forEach(s => {
+                const start = Number(s.startKm);
+                const end = Number(s.endKm);
+                if (!isNaN(start) && !isNaN(end) && end >= start && start > 0) {
+                    stopsKm += (end - start);
+                }
+            });
+
+            const shiftStart = Number(day.shiftStartKm);
+            const shiftEnd = Number(day.shiftEndKm);
+            let shiftDiff = 0;
+            if (!isNaN(shiftStart) && !isNaN(shiftEnd) && shiftEnd >= shiftStart && shiftStart > 0) {
+                shiftDiff = shiftEnd - shiftStart;
+            }
+
+            return Math.max(stopsKm, shiftDiff);
+        }
+
+        // =========================================================================
+        // 4. RIJTIJDENBESLUIT / EU 561/2006 BEREKENING ENGINE
+        // =========================================================================
+        function isRestActivity(type) {
+            return type === 'Pauze/Rust' || type === 'Dagelijkse Rust';
+        }
+
+        function evaluateRijtijdenbesluit(day) {
+            const sortedStops = [...day.stops].sort((a, b) => {
+                const ta = timeToMinutes(a.startTime) ?? 9999;
+                const tb = timeToMinutes(b.startTime) ?? 9999;
+                return ta - tb;
+            });
+
+            const isToday = day.date === getTodayISO();
+
+            let totalDriveMins = 0;
+            let totalWorkMins = 0;
+            let totalRestMins = 0;
+            let continuousDriveMins = 0;
+            let firstSplitBreakTaken = false;
+            let maxContinuousExceeded = false;
+
+            sortedStops.forEach(stop => {
+                // Lopende activiteit van vandaag telt live mee tot de huidige tijd
+                const dur = calcDurationMinutes(stop.startTime, stop.endTime, isToday && !stop.endTime);
+                if (dur <= 0) return;
+
+                if (stop.type === 'Rijden') {
+                    totalDriveMins += dur;
+                    continuousDriveMins += dur;
+                    if (continuousDriveMins > 270) {
+                        maxContinuousExceeded = true;
+                    }
+                } else if (isRestActivity(stop.type)) {
+                    totalRestMins += dur;
+                    if (dur >= 45 || stop.type === 'Dagelijkse Rust') {
+                        continuousDriveMins = 0;
+                        firstSplitBreakTaken = false;
+                    } else if (dur >= 30 && firstSplitBreakTaken) {
+                        continuousDriveMins = 0;
+                        firstSplitBreakTaken = false;
+                    } else if (dur >= 15 && !firstSplitBreakTaken) {
+                        firstSplitBreakTaken = true;
+                    }
+                } else {
+                    totalWorkMins += dur;
+                }
+            });
+
+            let shiftDurationMins = 0;
+            if (day.shiftStart && day.shiftEnd) {
+                shiftDurationMins = calcDurationMinutes(day.shiftStart, day.shiftEnd);
+            } else if (day.shiftStart && isToday) {
+                shiftDurationMins = calcDurationMinutes(day.shiftStart, '', true);
+            } else if (day.shiftStart && sortedStops.length > 0) {
+                const lastStop = sortedStops[sortedStops.length - 1];
+                const refEnd = lastStop.endTime || lastStop.startTime;
+                if (refEnd) {
+                    shiftDurationMins = calcDurationMinutes(day.shiftStart, refEnd);
+                }
+            } else {
+                shiftDurationMins = totalDriveMins + totalWorkMins + totalRestMins;
+            }
+
+            const maxDailyDrive = day.extendedDriving ? 600 : 540;
+            const maxContinuous = 270;
+            const normalShiftLimit = 780;
+            const maxShiftLimit = 900;
+
+            const alerts = [];
+            let severity = 'ok';
+
+            if (continuousDriveMins > maxContinuous || maxContinuousExceeded) {
+                severity = 'danger';
+                alerts.push(`OVERSCHRIJDING aaneengesloten rijtijd (${minutesToLabel(continuousDriveMins)} / max 4u30)! Neem direct 45 min pauze.`);
+            } else if (continuousDriveMins >= 240) {
+                if (severity !== 'danger') severity = 'warning';
+                const left = maxContinuous - continuousDriveMins;
+                alerts.push(`Let op: Nog ${left} min aaneengesloten rijtijd over voor verplichte 45 min pauze.`);
+            }
+
+            if (totalDriveMins > maxDailyDrive) {
+                severity = 'danger';
+                alerts.push(`OVERSCHRIJDING dagelijkse rijtijd (${minutesToLabel(totalDriveMins)} / max ${minutesToLabel(maxDailyDrive)})!`);
+            } else if (totalDriveMins >= maxDailyDrive - 30) {
+                if (severity !== 'danger') severity = 'warning';
+                alerts.push(`Bijna daglimiet rijtijd bereikt (${minutesToLabel(totalDriveMins)} van ${minutesToLabel(maxDailyDrive)}).`);
+            }
+
+            if (shiftDurationMins > maxShiftLimit) {
+                severity = 'danger';
+                alerts.push(`OVERSCHRIJDING maximale diensttijd van 15u00 (${minutesToLabel(shiftDurationMins)})! Minimaal 9u rust vereist.`);
+            } else if (shiftDurationMins > normalShiftLimit) {
+                if (severity !== 'danger') severity = 'warning';
+                alerts.push(`Diensttijd > 13u00 (${minutesToLabel(shiftDurationMins)}): Verkorte dagelijkse rust (min. 9u) van toepassing.`);
+            }
+
+            return {
+                totalDriveMins,
+                totalWorkMins,
+                totalRestMins,
+                continuousDriveMins,
+                firstSplitBreakTaken,
+                shiftDurationMins,
+                maxDailyDrive,
+                maxContinuous,
+                normalShiftLimit,
+                maxShiftLimit,
+                alerts,
+                severity
+            };
+        }
+
+        // =========================================================================
+        // 5. UI RENDERING & INTERACTIE
+        // =========================================================================
+        function renderAll() {
+            const day = getOrCreateDay(activeDate);
+
+            document.getElementById('active-date-picker').value = activeDate;
+            document.getElementById('header-date-subtitle').textContent = formatDutchDate(activeDate);
+            document.getElementById('summary-date-label').textContent = formatDutchDate(activeDate);
+
+            document.getElementById('truck-plate').value = day.truckPlate || '';
+            document.getElementById('active-trailer').value = day.activeTrailer || '';
+            document.getElementById('shift-start').value = day.shiftStart || '';
+            document.getElementById('shift-end').value = day.shiftEnd || '';
+            document.getElementById('shift-start-km').value = day.shiftStartKm || '';
+            document.getElementById('shift-end-km').value = day.shiftEndKm || '';
+            document.getElementById('extended-driving-toggle').checked = !!day.extendedDriving;
+
+            const badge = document.getElementById('shift-status-badge');
+            if (day.shiftStart && !day.shiftEnd) {
+                badge.textContent = '● Dienst Actief';
+                badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-500';
+            } else if (day.shiftStart && day.shiftEnd) {
+                badge.textContent = '✓ Dienst Afgerond';
+                badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-500';
+            } else {
+                badge.textContent = 'Niet gestart';
+                badge.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500';
+            }
+
+            updateDataLists();
+
+            const totalKm = calculateTotalDayKm(day);
+            const rtb = evaluateRijtijdenbesluit(day);
+
+            document.getElementById('top-total-km').textContent = `${totalKm} km`;
+            document.getElementById('top-drive-time').textContent = minutesToHHMM(rtb.totalDriveMins);
+
+            renderRijtijdenUI(rtb);
+            renderStopsList(day);
+            renderSummaryAndHistory(day, totalKm, rtb);
+        }
+
+        function updateDataLists() {
+            const truckList = document.getElementById('saved-trucks-list');
+            truckList.innerHTML = appState.savedTrucks.map(t => `<option value="${t}">`).join('');
+
+            const trailerList = document.getElementById('saved-trailers-list');
+            trailerList.innerHTML = appState.savedTrailers.map(t => `<option value="${t}">`).join('');
+        }
+
+        function renderRijtijdenUI(rtb) {
+            const contPct = Math.min(100, Math.round((rtb.continuousDriveMins / rtb.maxContinuous) * 100));
+            const contFill = document.getElementById('bar-cont-fill');
+            contFill.style.width = `${contPct}%`;
+            contFill.className = `h-full rounded-full transition-all duration-300 ${
+                rtb.continuousDriveMins > 270 ? 'bg-rose-500' : rtb.continuousDriveMins >= 240 ? 'bg-amber-500' : 'bg-emerald-500'
+            }`;
+            document.getElementById('bar-cont-label').textContent = `${minutesToLabel(rtb.continuousDriveMins)} / 4u30`;
+
+            const dailyPct = Math.min(100, Math.round((rtb.totalDriveMins / rtb.maxDailyDrive) * 100));
+            const dailyFill = document.getElementById('bar-daily-fill');
+            dailyFill.style.width = `${dailyPct}%`;
+            dailyFill.className = `h-full rounded-full transition-all duration-300 ${
+                rtb.totalDriveMins > rtb.maxDailyDrive ? 'bg-rose-500' : rtb.totalDriveMins >= rtb.maxDailyDrive - 30 ? 'bg-amber-500' : 'bg-emerald-500'
+            }`;
+            document.getElementById('bar-daily-label').textContent = `${minutesToLabel(rtb.totalDriveMins)} / ${minutesToLabel(rtb.maxDailyDrive)}`;
+
+            const shiftPct = Math.min(100, Math.round((rtb.shiftDurationMins / rtb.maxShiftLimit) * 100));
+            const shiftFill = document.getElementById('bar-shift-fill');
+            shiftFill.style.width = `${shiftPct}%`;
+            shiftFill.className = `h-full rounded-full transition-all duration-300 ${
+                rtb.shiftDurationMins > rtb.maxShiftLimit ? 'bg-rose-500' : rtb.shiftDurationMins > rtb.normalShiftLimit ? 'bg-amber-500' : 'bg-sky-500'
+            }`;
+            document.getElementById('bar-shift-label').textContent = `${minutesToLabel(rtb.shiftDurationMins)} / 13u00`;
+
+            const alertBox = document.getElementById('rtb-alert-box');
+            const alertText = document.getElementById('rtb-alert-text');
+            const mainIcon = document.getElementById('rtb-main-icon');
+            const navDot = document.getElementById('nav-rtb-dot');
+
+            if (rtb.alerts.length > 0) {
+                alertBox.classList.remove('hidden');
+                alertText.textContent = '⚠️ ' + rtb.alerts[0];
+                if (rtb.severity === 'danger') {
+                    alertBox.className = 'rounded-xl p-3 text-xs sm:text-sm font-bold flex items-start gap-2.5 bg-rose-500/15 text-rose-500 border border-rose-500/30';
+                    mainIcon.textContent = '🚨';
+                    navDot.classList.remove('hidden');
+                } else {
+                    alertBox.className = 'rounded-xl p-3 text-xs sm:text-sm font-bold flex items-start gap-2.5 bg-amber-500/15 text-amber-500 border border-amber-500/30';
+                    mainIcon.textContent = '⚠️';
+                    navDot.classList.remove('hidden');
+                }
+            } else {
+                alertBox.classList.add('hidden');
+                mainIcon.textContent = '🛡️';
+                navDot.classList.add('hidden');
+            }
+
+            const detailedContainer = document.getElementById('rtb-detailed-cards');
+            const splitBadge = rtb.firstSplitBreakTaken
+                ? `<span class="text-[11px] font-bold px-2 py-0.5 rounded bg-sky-500/20 text-sky-400">1e deel pauze (≥15m) gehad — nog min. 30m nodig</span>`
+                : `<span class="text-[11px] font-semibold text-slate-400">Volledige pauze: 45 min (of 15m + 30m)</span>`;
+
+            detailedContainer.innerHTML = `
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-sm">Aaneengesloten Rijtijd</span>
+                        <span class="font-mono font-extrabold text-base ${rtb.continuousDriveMins > 270 ? 'text-rose-500' : 'text-emerald-500'}">${minutesToLabel(rtb.continuousDriveMins)} / 4u30</span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div class="h-full ${rtb.continuousDriveMins > 270 ? 'bg-rose-500' : 'bg-emerald-500'}" style="width: ${contPct}%"></div>
+                    </div>
+                    <div>${splitBadge}</div>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-sm">Totale Dagrijtijd</span>
+                        <span class="font-mono font-extrabold text-base ${rtb.totalDriveMins > rtb.maxDailyDrive ? 'text-rose-500' : 'text-sky-500'}">${minutesToLabel(rtb.totalDriveMins)} / ${minutesToLabel(rtb.maxDailyDrive)}</span>
+                    </div>
+                    <div class="w-full h-3 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                        <div class="h-full ${rtb.totalDriveMins > rtb.maxDailyDrive ? 'bg-rose-500' : 'bg-sky-500'}" style="width: ${dailyPct}%"></div>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Resterende rijtijd vandaag: <strong>${minutesToLabel(Math.max(0, rtb.maxDailyDrive - rtb.totalDriveMins))}</strong></p>
+                </div>
+
+                <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-sm">Totale Diensttijd (Arbeid + Pauze)</span>
+                        <span class="font-mono font-extrabold text-base ${rtb.shiftDurationMins > 900 ? 'text-rose-500' : rtb.shiftDurationMins > 780 ? 'text-amber-500' : 'text-emerald-500'}">${minutesToLabel(rtb.shiftDurationMins)}</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
+                        <div class="p-2 rounded-lg bg-white dark:bg-slate-900">
+                            <span class="block text-slate-400">Rijden</span>
+                            <strong class="font-mono text-sky-500">${minutesToHHMM(rtb.totalDriveMins)}</strong>
+                        </div>
+                        <div class="p-2 rounded-lg bg-white dark:bg-slate-900">
+                            <span class="block text-slate-400">Werk</span>
+                            <strong class="font-mono text-purple-500">${minutesToHHMM(rtb.totalWorkMins)}</strong>
+                        </div>
+                        <div class="p-2 rounded-lg bg-white dark:bg-slate-900">
+                            <span class="block text-slate-400">Pauze/Rust</span>
+                            <strong class="font-mono text-emerald-500">${minutesToHHMM(rtb.totalRestMins)}</strong>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function getStopTypeStyle(type) {
+            const map = {
+                'Rijden': { emoji: '🚛', bg: 'bg-sky-500/15', border: 'border-l-sky-500' },
+                'Laden': { emoji: '📦', bg: 'bg-amber-500/15', border: 'border-l-amber-500' },
+                'Lossen': { emoji: '🏭', bg: 'bg-purple-500/15', border: 'border-l-purple-500' },
+                'Aankoppelen': { emoji: '🔗', bg: 'bg-indigo-500/15', border: 'border-l-indigo-500' },
+                'Afkoppelen': { emoji: '⛓️‍💥', bg: 'bg-orange-500/15', border: 'border-l-orange-500' },
+                'Pauze/Rust': { emoji: '☕', bg: 'bg-emerald-500/15', border: 'border-l-emerald-500' },
+                'Dagelijkse Rust': { emoji: '🛏️', bg: 'bg-teal-500/15', border: 'border-l-teal-500' },
+                'Tanken': { emoji: '⛽', bg: 'bg-rose-500/15', border: 'border-l-rose-500' },
+                'Overig': { emoji: '📋', bg: 'bg-slate-500/15', border: 'border-l-slate-500' }
+            };
+            return map[type] || map['Overig'];
+        }
+
+        function renderStopsList(day) {
+            const container = document.getElementById('stops-list-container');
+            document.getElementById('stops-count-badge').textContent = day.stops.length;
+
+            if (day.stops.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl p-8 border border-dashed border-slate-300 dark:border-slate-800 text-center space-y-2">
+                        <div class="text-3xl">🛣️</div>
+                        <p class="font-bold text-sm text-slate-600 dark:text-slate-300">Nog geen ritten of stops gelogd voor deze dag</p>
+                        <p class="text-xs text-slate-500">Tik op <strong>"+ Nieuwe Stop / Rit"</strong> of gebruik een snelknop hierboven om te starten.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            const sorted = [...day.stops].sort((a, b) => {
+            const isToday = day.date === getTodayISO();
+
+            container.innerHTML = sorted.map((stop) => {
+                const st = getStopTypeStyle(stop.type);
+                const isRunning = !stop.endTime;
+                const durMins = calcDurationMinutes(stop.startTime, stop.endTime, isToday && isRunning);
+                const durText = isRunning
+                    ? (isToday && durMins > 0 ? `Lopend: ${minutesToLabel(durMins)}` : 'Lopend...')
+                    : minutesToLabel(durMins);
+                const startKm = Number(stop.startKm) || 0;
+                const endKm = Number(stop.endKm) || 0;
+                const diffKm = (endKm >= startKm && startKm > 0) ? (endKm - startKm) : 0;
+
+                return `
+                    <div class="bg-white dark:bg-slate-900 rounded-2xl p-3.5 border border-slate-200 dark:border-slate-800 border-l-4 ${st.border} shadow-sm flex flex-col gap-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-2.5">
+                                <div class="w-9 h-9 rounded-xl ${st.bg} flex items-center justify-center shrink-0 text-lg">
+                                    ${st.emoji}
+                                </div>
+                                <div>
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-extrabold text-sm">${stop.type}</span>
+                                        <span class="font-mono text-xs font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                                            ${stop.startTime || '--:--'} - ${stop.endTime || 'Nu'} (${durText})
+                                        </span>
+                                    </div>
+                                    <p class="text-xs sm:text-sm font-medium text-slate-600 dark:text-slate-300 mt-0.5">
+                                        ${stop.location ? escapeHTML(stop.location) : '<span class="italic text-slate-400">Geen locatie ingevuld</span>'}
+                                    </p>
+                                </div>
+                            </div>
+
+                            <!-- Actie knoppen -->
+                            <div class="flex items-center gap-1 shrink-0">
+                                ${!stop.endTime ? `
+                                    <button onclick="finishStopNow('${stop.id}')" title="Stop nu afronden" class="px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-xs active:scale-95">
+                                        Afronden
+                                    </button>
+                                ` : ''}
+                                <button onclick="editStop('${stop.id}')" title="Bewerken" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-amber-500 text-xs">
+                                    ✏️
+                                </button>
+                                <button onclick="confirmDeleteStop('${stop.id}')" title="Verwijderen" class="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-500 text-xs">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Onderste balk met KM-standen, Trailer & Opmerking -->
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 text-xs">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                ${startKm > 0 ? `
+                                    <span class="font-mono text-slate-500 dark:text-slate-400">
+                                        KM: <strong>${startKm}</strong> → <strong>${endKm || '...'}</strong>
+                                        ${diffKm > 0 ? `<span class="ml-1 font-bold text-amber-500">(+${diffKm} km)</span>` : ''}
+                                    </span>
+                                ` : '<span class="text-slate-400">Geen km-stand</span>'}
+                            </div>
+
+                            <div class="flex items-center gap-2">
+                                ${stop.trailer ? `
+                                    <span class="font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-500 border border-amber-500/20">
+                                        🔗 ${escapeHTML(stop.trailer)}
+                                    </span>
+                                ` : ''}
+                            </div>
+                        </div>
+                        ${stop.notes ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 px-2.5 py-1 rounded-lg">📝 ${escapeHTML(stop.notes)}</p>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderSummaryAndHistory(day, totalKm, rtb) {
+            document.getElementById('sum-km').textContent = `${totalKm} km`;
+            document.getElementById('sum-drive').textContent = minutesToHHMM(rtb.totalDriveMins);
+            document.getElementById('sum-work').textContent = minutesToHHMM(rtb.totalWorkMins);
+            document.getElementById('sum-rest').textContent = minutesToHHMM(rtb.totalRestMins);
+
+            const trailersSet = new Set();
+            if (day.activeTrailer) trailersSet.add(day.activeTrailer.toUpperCase());
+            day.stops.forEach(s => {
+                if (s.trailer) trailersSet.add(s.trailer.toUpperCase());
+            });
+
+            const trailersEl = document.getElementById('sum-trailers');
+            if (trailersSet.size > 0) {
+                trailersEl.innerHTML = Array.from(trailersSet).map(t =>
+                    `<span class="px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-500 border border-amber-500/30">${escapeHTML(t)}</span>`
+                ).join('');
+            } else {
+                trailersEl.innerHTML = '<span class="text-slate-400 font-sans font-normal">Geen trailer geregistreerd</span>';
+            }
+
+            const allDates = Object.keys(appState.days).sort().reverse();
+            document.getElementById('history-count').textContent = `${allDates.length} ${allDates.length === 1 ? 'dag' : 'dagen'}`;
+
+            const historyContainer = document.getElementById('history-list');
+            historyContainer.innerHTML = allDates.map(dStr => {
+                const dObj = appState.days[dStr];
+                const dKm = calculateTotalDayKm(dObj);
+                const dRtb = evaluateRijtijdenbesluit(dObj);
+                const isSelected = dStr === activeDate;
+
+                return `
+                    <div onclick="selectDate('${dStr}'); switchTab('dagstaat');" class="cursor-pointer p-3 rounded-xl border transition flex items-center justify-between gap-2 ${
+                        isSelected
+                        ? 'bg-amber-500/10 border-amber-500/50'
+                        : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-800 hover:border-slate-400'
+                    }">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-sm">${formatDutchDate(dStr)}</span>
+                                ${isSelected ? '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500 text-slate-950">Actief</span>' : ''}
+                            </div>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                Trekker: <strong class="font-mono">${escapeHTML(dObj.truckPlate || '-')}</strong> • ${dObj.stops.length} stops
+                            </p>
+                        </div>
+                        <div class="text-right font-mono">
+                            <span class="block font-extrabold text-sm text-amber-500">${dKm} km</span>
+                            <span class="block text-xs text-sky-500">Rij: ${minutesToHHMM(dRtb.totalDriveMins)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 8. EXPORT & LOKALE INTERNE OPSLAG FUNCTIES
+        // =========================================================================
+        function buildDaySummaryText() {
+            const day = getOrCreateDay(activeDate);
+            const totalKm = calculateTotalDayKm(day);
+            const rtb = evaluateRijtijdenbesluit(day);
+
+            const trailersSet = new Set();
+            if (day.activeTrailer) trailersSet.add(day.activeTrailer);
+            day.stops.forEach(s => { if (s.trailer) trailersSet.add(s.trailer); });
+
+            let lines = [
+                `🚛 *DAGSTAAT CHAUFFEURSLOG NL*`,
+                `📅 Datum: ${formatDutchDate(activeDate)}`,
+                `🚚 Trekker: ${day.truckPlate || '-'}`,
+                `🔗 Trailer(s): ${trailersSet.size > 0 ? Array.from(trailersSet).join(', ') : '-'}`,
+                `⏰ Dienst: ${day.shiftStart || '--:--'} t/m ${day.shiftEnd || '--:--'} (Duur: ${minutesToLabel(rtb.shiftDurationMins)})`,
+                `🛣️ KM-stand: ${day.shiftStartKm || '-'} → ${day.shiftEndKm || getLastKnownKmOfDay(day) || '-'} (*Totaal: ${totalKm} km*)`,
+                ``,
+                `⏱️ *Urenoverzicht:*`,
+                `• Rijtijd: ${minutesToLabel(rtb.totalDriveMins)}`,
+                `• Werk (Laden/Lossen/Overig): ${minutesToLabel(rtb.totalWorkMins)}`,
+                `• Pauze/Rust: ${minutesToLabel(rtb.totalRestMins)}`,
+                ``,
+                `📍 *Ritten & Stops:*`
+            ];
+
+            const sorted = [...day.stops].sort((a, b) => (timeToMinutes(a.startTime) ?? 0) - (timeToMinutes(b.startTime) ?? 0));
+            if (sorted.length === 0) {
+                lines.push(`(Geen stops geregistreerd)`);
+            } else {
+                sorted.forEach(s => {
+                    const kmDiff = (Number(s.endKm) > Number(s.startKm)) ? ` (+${Number(s.endKm) - Number(s.startKm)} km)` : '';
+                    const trInfo = s.trailer ? ` [${s.trailer}]` : '';
+                    lines.push(`- ${s.startTime}-${s.endTime || 'nu'} | ${s.type}: ${s.location || '-'}${kmDiff}${trInfo}`);
+                });
+            }
+
+            return lines.join('\n');
+        }
+
+        async function saveFileToInternalStorage(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+
+            // 1. Probeer moderne File System Access API (laat gebruiker direct map op interne opslag kiezen)
+            if (window.showSaveFilePicker) {
+                try {
+                    const handle = await window.showSaveFilePicker({
+                        suggestedName: filename,
+                        types: [{
+                            description: 'Bestand',
+                            accept: { [mimeType.split(';')[0]]: ['.' + filename.split('.').pop()] }
+                        }]
+                    });
+                    const writable = await handle.createWritable();
+                    await writable.write(blob);
+                    await writable.close();
+                    showToast(`Opgeslagen op interne opslag: ${filename}`, 'success');
+                    return;
+                } catch (err) {
+                    if (err.name === 'AbortError') return;
+                }
+            }
+
+            // 2. Fallback: Standaard download naar interne Downloads-map (werkt in Chrome & Android WebView/APK)
+            try {
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename;
+                a.style.display = 'none';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                }, 500);
+                showToast(`Opgeslagen in Downloads: ${filename}`, 'success');
+            } catch (e) {
+                // 3. Extra fallback voor strikte WebViews via Android Deel-menu
+                if (navigator.share) {
+                    const file = new File([blob], filename, { type: mimeType.split(';')[0] });
+                    navigator.share({ files: [file], title: filename }).catch(() => {});
+                } else {
+                    showToast('Opslaan geblokkeerd door browser/app-instellingen.', 'error');
+                }
+            }
+        }
+
+        function saveDayReportToDevice() {
+            const text = buildDaySummaryText().replace(/\*/g, '');
+            saveFileToInternalStorage(text, `Dagstaat_${activeDate}.txt`, 'text/plain;charset=utf-8');
+        }
+
+        function copyDaySummaryText() {
+            const text = buildDaySummaryText();
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Dagstaat gekopieerd! Plak direct in WhatsApp of e-mail.', 'success');
+            } catch (err) {
+                showToast('Kopiëren mislukt, probeer Opslaan op Interne Opslag.', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function exportDayCSV() {
+            const day = getOrCreateDay(activeDate);
+            const rows = [
+                ['Datum', 'Trekker', 'Activiteit', 'Locatie', 'Begintijd', 'Eindtijd', 'Duur_Min', 'Begin_KM', 'Eind_KM', 'Gereden_KM', 'Trailer', 'Opmerking']
+            ];
+
+            const isToday = day.date === getTodayISO();
+            const sorted = [...day.stops].sort((a, b) => (timeToMinutes(a.startTime) ?? 0) - (timeToMinutes(b.startTime) ?? 0));
+            sorted.forEach(s => {
+                const start = Number(s.startKm) || 0;
+                const end = Number(s.endKm) || 0;
+                const diff = (end >= start && start > 0) ? (end - start) : 0;
+                const dur = calcDurationMinutes(s.startTime, s.endTime, isToday && !s.endTime);
+                rows.push([
+                    day.date,
+                    day.truckPlate || '',
+                    s.type,
+                    s.location || '',
+                    s.startTime || '',
+                    s.endTime || '',
+                    dur,
+                    s.startKm || '',
+                    s.endKm || '',
+                    diff,
+                    s.trailer || '',
+                    s.notes || ''
+                ]);
+            });
+
+            downloadCSV(rows, `ChauffeursLog_${day.date}.csv`);
+        }
+
+        function exportMonthCSV() {
+            const monthPrefix = activeDate.slice(0, 7);
+            const matchingDates = Object.keys(appState.days).filter(d => d.startsWith(monthPrefix)).sort();
+
+            const rows = [
+                ['Datum', 'Trekker', 'Start_Dienst', 'Eind_Dienst', 'Begin_KM', 'Eind_KM', 'Totaal_KM', 'Rijtijd_Min', 'Werktijd_Min', 'Pauze_Rust_Min', 'Trailers']
+            ];
+
+            matchingDates.forEach(dStr => {
+                const d = appState.days[dStr];
+                const km = calculateTotalDayKm(d);
+                const rtb = evaluateRijtijdenbesluit(d);
+                const trSet = new Set();
+                if (d.activeTrailer) trSet.add(d.activeTrailer);
+                d.stops.forEach(s => { if (s.trailer) trSet.add(s.trailer); });
+
+                rows.push([
+                    d.date,
+                    d.truckPlate || '',
+                    d.shiftStart || '',
+                    d.shiftEnd || '',
+                    d.shiftStartKm || '',
+                    d.shiftEndKm || getLastKnownKmOfDay(d) || '',
+                    km,
+                    rtb.totalDriveMins,
+                    rtb.totalWorkMins,
+                    rtb.totalRestMins,
+                    Array.from(trSet).join(' / ')
+                ]);
+            });
+
+            downloadCSV(rows, `ChauffeursLog_Maand_${monthPrefix}.csv`);
+        }
+
+        function downloadCSV(rows, filename) {
+            const csvContent = '\uFEFF' + rows.map(r =>
+                r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(';')
+            ).join('\n');
+
+            saveFileToInternalStorage(csvContent, filename, 'text/csv;charset=utf-8;');
+        }
+
+        function exportBackupJSON() {
+            const jsonStr = JSON.stringify(appState, null, 2);
+            saveFileToInternalStorage(jsonStr, `ChauffeursLog_Backup_${getTodayISO()}.json`, 'application/json');
+        }
+            if (trailer && trailer.length >= 3 && !appState.savedTrailers.includes(trailer)) {
+                appState.savedTrailers.unshift(trailer);
+                if (appState.savedTrailers.length > 25) appState.savedTrailers.pop();
+            }
+
+            saveAppState();
+            renderAll();
+        }
+
+        function syncEndKmFromLastStop() {
+            const day = getOrCreateDay(activeDate);
+            const lastKm = getLastKnownKmOfDay(day);
+            if (lastKm) {
+                day.shiftEndKm = lastKm;
+                saveAppState();
+                renderAll();
+                showToast(`Eind-km bijgewerkt naar ${lastKm} km`, 'success');
+            } else {
+                showToast('Geen kilometerstand gevonden in stops', 'info');
+            }
+        }
+
+        function openStopModal(defaultType = 'Rijden') {
+            const day = getOrCreateDay(activeDate);
+            document.getElementById('stop-modal-title').textContent = 'Nieuwe Stop / Rit';
+            document.getElementById('stop-id').value = '';
+            document.getElementById('stop-type').value = defaultType;
+            document.getElementById('stop-location').value = '';
+            document.getElementById('stop-notes').value = '';
+
+            const now = new Date();
+            const nowStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            let suggestedStart = nowStr;
+
+            if (day.stops.length > 0) {
+                const sorted = [...day.stops].sort((a, b) => (timeToMinutes(a.startTime) ?? 0) - (timeToMinutes(b.startTime) ?? 0));
+                const lastStop = sorted[sorted.length - 1];
+                if (lastStop.endTime) {
+                    suggestedStart = lastStop.endTime;
+                }
+            } else if (day.shiftStart) {
+                suggestedStart = day.shiftStart;
+            }
+
+            document.getElementById('stop-start-time').value = suggestedStart;
+            document.getElementById('stop-end-time').value = '';
+
+            const lastKm = getLastKnownKmOfDay(day);
+            document.getElementById('stop-start-km').value = lastKm || '';
+            if (defaultType !== 'Rijden' && lastKm) {
+                document.getElementById('stop-end-km').value = lastKm;
+            } else {
+                document.getElementById('stop-end-km').value = '';
+            }
+
+            document.getElementById('stop-trailer').value = day.activeTrailer || '';
+            updateStopKmPreview();
+            openModal('stop-modal');
+        }
+
+        function onStopTypeChange() {
+            const type = document.getElementById('stop-type').value;
+            const startKm = document.getElementById('stop-start-km').value;
+            const endKmInput = document.getElementById('stop-end-km');
+            if (type !== 'Rijden' && startKm && !endKmInput.value) {
+                endKmInput.value = startKm;
+                updateStopKmPreview();
+            }
+        }
+
+        function updateStopKmPreview() {
+            const start = Number(document.getElementById('stop-start-km').value) || 0;
+            const end = Number(document.getElementById('stop-end-km').value) || 0;
+            const diff = (end >= start && start > 0) ? (end - start) : 0;
+            document.getElementById('stop-calc-km-badge').textContent = `+ ${diff} km`;
+        }
+
+        function editStop(stopId) {
+            const day = getOrCreateDay(activeDate);
+            const stop = day.stops.find(s => s.id === stopId);
+            if (!stop) return;
+
+            document.getElementById('stop-modal-title').textContent = 'Stop / Rit Bewerken';
+            document.getElementById('stop-id').value = stop.id;
+            document.getElementById('stop-type').value = stop.type;
+            document.getElementById('stop-location').value = stop.location || '';
+            document.getElementById('stop-start-time').value = stop.startTime || '';
+            document.getElementById('stop-end-time').value = stop.endTime || '';
+            document.getElementById('stop-start-km').value = stop.startKm || '';
+            document.getElementById('stop-end-km').value = stop.endKm || '';
+            document.getElementById('stop-trailer').value = stop.trailer || '';
+            document.getElementById('stop-notes').value = stop.notes || '';
+
+            updateStopKmPreview();
+            openModal('stop-modal');
+        }
+
+        function saveStop(e) {
+            e.preventDefault();
+            const day = getOrCreateDay(activeDate);
+            const id = document.getElementById('stop-id').value;
+            const type = document.getElementById('stop-type').value;
+            const location = document.getElementById('stop-location').value.trim();
+            const startTime = document.getElementById('stop-start-time').value;
+            const endTime = document.getElementById('stop-end-time').value;
+            const startKm = document.getElementById('stop-start-km').value;
+            const endKm = document.getElementById('stop-end-km').value;
+            const trailer = document.getElementById('stop-trailer').value.trim().toUpperCase();
+            const notes = document.getElementById('stop-notes').value.trim();
+
+            if (startKm && endKm && Number(endKm) < Number(startKm)) {
+                showToast('Eind KM-stand kan niet lager zijn dan Begin KM-stand!', 'error');
+                return;
+            }
+
+            const stopData = {
+                id: id || 'stop_' + Date.now(),
+                type,
+                location,
+                startTime,
+                endTime,
+                startKm,
+                endKm,
+                trailer,
+                notes
+            };
+
+            if (id) {
+                const idx = day.stops.findIndex(s => s.id === id);
+                if (idx !== -1) day.stops[idx] = stopData;
+            } else {
+                if (day.stops.length > 0 && startTime) {
+                    const last = day.stops[day.stops.length - 1];
+                    if (!last.endTime) {
+                        last.endTime = startTime;
+                        if (!last.endKm && startKm) last.endKm = startKm;
+                    }
+                }
+                day.stops.push(stopData);
+            }
+
+            if (!day.shiftStart && startTime) day.shiftStart = startTime;
+            if (!day.shiftStartKm && startKm) day.shiftStartKm = startKm;
+            if (endKm && (!day.shiftEndKm || Number(endKm) > Number(day.shiftEndKm))) {
+                day.shiftEndKm = endKm;
+            }
+
+            if (trailer && !appState.savedTrailers.includes(trailer)) {
+                appState.savedTrailers.unshift(trailer);
+            }
+
+            saveAppState();
+            closeModal('stop-modal');
+            renderAll();
+            showToast(id ? 'Activiteit bijgewerkt' : 'Activiteit toegevoegd', 'success');
+        }
+
+        function finishStopNow(stopId) {
+            const day = getOrCreateDay(activeDate);
+            const stop = day.stops.find(s => s.id === stopId);
+            if (!stop) return;
+
+            const now = new Date();
+            stop.endTime = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            if (!stop.endKm && stop.startKm && stop.type !== 'Rijden') {
+                stop.endKm = stop.startKm;
+            }
+            saveAppState();
+            renderAll();
+            showToast('Activiteit afgerond', 'success');
+        }
+
+        function confirmDeleteStop(stopId) {
+            document.getElementById('confirm-title').textContent = 'Stop / Rit verwijderen?';
+            document.getElementById('confirm-message').textContent = 'Weet je zeker dat je deze regel uit het daglogboek wilt verwijderen?';
+            const yesBtn = document.getElementById('confirm-yes-btn');
+            yesBtn.onclick = () => {
+                const day = getOrCreateDay(activeDate);
+                day.stops = day.stops.filter(s => s.id !== stopId);
+                saveAppState();
+                closeModal('confirm-modal');
+                renderAll();
+                showToast('Regel verwijderd', 'info');
+            };
+            openModal('confirm-modal');
+        }
+
+        // =========================================================================
+        // 7. TRAILER WISSEL & FAVORIETEN BEHEER
+        // =========================================================================
+        function openTrailerSwapModal() {
+            const day = getOrCreateDay(activeDate);
+            const now = new Date();
+            const nowStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+
+            document.getElementById('swap-old-trailer').value = day.activeTrailer || 'Geen trailer gekoppeld';
+            document.getElementById('swap-new-trailer').value = '';
+            document.getElementById('swap-location').value = '';
+            document.getElementById('swap-time').value = nowStr;
+            document.getElementById('swap-km').value = getLastKnownKmOfDay(day) || '';
+
+            document.getElementById('swap-action').value = day.activeTrailer ? 'swap' : 'hook';
+            toggleSwapFields();
+            openModal('trailer-swap-modal');
+        }
+
+        function toggleSwapFields() {
+            const action = document.getElementById('swap-action').value;
+            const oldGroup = document.getElementById('swap-old-group');
+            const newGroup = document.getElementById('swap-new-group');
+
+            if (action === 'hook') {
+                oldGroup.classList.add('hidden');
+                newGroup.classList.remove('hidden');
+            } else if (action === 'unhook') {
+                oldGroup.classList.remove('hidden');
+                newGroup.classList.add('hidden');
+            } else {
+                oldGroup.classList.remove('hidden');
+                newGroup.classList.remove('hidden');
+            }
+        }
+
+        function executeTrailerSwap(e) {
+            e.preventDefault();
+            const day = getOrCreateDay(activeDate);
+            const action = document.getElementById('swap-action').value;
+            const oldTrailer = day.activeTrailer || '';
+            const newTrailer = document.getElementById('swap-new-trailer').value.trim().toUpperCase();
+            const location = document.getElementById('swap-location').value.trim();
+            const time = document.getElementById('swap-time').value;
+            const km = document.getElementById('swap-km').value;
+
+            if ((action === 'swap' || action === 'hook') && !newTrailer) {
+                showToast('Vul het nieuwe trailernummer in!', 'error');
+                return;
+            }
+
+            const endTimeMins = (timeToMinutes(time) ?? 0) + 10;
+            const endTime = minutesToHHMM(endTimeMins % (24 * 60));
+
+            if (action === 'unhook' || action === 'swap') {
+                day.stops.push({
+                    id: 'stop_' + Date.now() + '_1',
+                    type: 'Afkoppelen',
+                    location: location || 'Trailer afgekoppeld',
+                    startTime: time,
+                    endTime: action === 'unhook' ? endTime : time,
+                    startKm: km,
+                    endKm: km,
+                    trailer: oldTrailer,
+                    notes: oldTrailer ? `Afgekoppeld: ${oldTrailer}` : ''
+                });
+            }
+
+            if (action === 'hook' || action === 'swap') {
+                day.stops.push({
+                    id: 'stop_' + Date.now() + '_2',
+                    type: 'Aankoppelen',
+                    location: location || 'Trailer aangekoppeld',
+                    startTime: time,
+                    endTime: endTime,
+                    startKm: km,
+                    endKm: km,
+                    trailer: newTrailer,
+                    notes: `Aangekoppeld: ${newTrailer}`
+                });
+                day.activeTrailer = newTrailer;
+                if (!appState.savedTrailers.includes(newTrailer)) {
+                    appState.savedTrailers.unshift(newTrailer);
+                }
+            } else if (action === 'unhook') {
+                day.activeTrailer = '';
+            }
+
+            if (!day.shiftStart) day.shiftStart = time;
+            if (!day.shiftStartKm && km) day.shiftStartKm = km;
+
+            saveAppState();
+            closeModal('trailer-swap-modal');
+            renderAll();
+            showToast('Trailerwissel geregistreerd!', 'success');
+        }
+
+        function renderFavoriteTrailersModal() {
+            const listEl = document.getElementById('favorite-trailers-list');
+            if (appState.savedTrailers.length === 0) {
+                listEl.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">Nog geen opgeslagen trailers.</p>';
+                return;
+            }
+            listEl.innerHTML = appState.savedTrailers.map(tr => `
+                <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800">
+                    <button onclick="selectTrailerFromModal('${tr}')" class="font-mono font-bold text-sm text-left flex-1 hover:text-amber-500">
+                        ${escapeHTML(tr)}
+                    </button>
+                    <button onclick="removeFavoriteTrailer('${tr}')" class="p-1.5 text-slate-400 hover:text-rose-500 text-xs">
+                        🗑️
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addFavoriteTrailer() {
+            const input = document.getElementById('new-fav-trailer');
+            const val = input.value.trim().toUpperCase();
+            if (!val) return;
+            if (!appState.savedTrailers.includes(val)) {
+                appState.savedTrailers.unshift(val);
+                saveAppState();
+                updateDataLists();
+                renderFavoriteTrailersModal();
+            }
+            input.value = '';
+        }
+
+        function removeFavoriteTrailer(tr) {
+            appState.savedTrailers = appState.savedTrailers.filter(t => t !== tr);
+            saveAppState();
+            updateDataLists();
+            renderFavoriteTrailersModal();
+        }
+
+        function selectTrailerFromModal(tr) {
+            const day = getOrCreateDay(activeDate);
+            day.activeTrailer = tr;
+            saveAppState();
+            closeModal('trailer-manage-modal');
+            renderAll();
+            showToast(`Trailer ${tr} geselecteerd`, 'success');
+        }
+
+        // =========================================================================
+        // 8. EXPORT & BACK-UP FUNCTIES
+        // =========================================================================
+        function copyDaySummaryText() {
+            const day = getOrCreateDay(activeDate);
+            const totalKm = calculateTotalDayKm(day);
+            const rtb = evaluateRijtijdenbesluit(day);
+
+            const trailersSet = new Set();
+            if (day.activeTrailer) trailersSet.add(day.activeTrailer);
+            day.stops.forEach(s => { if (s.trailer) trailersSet.add(s.trailer); });
+
+            let lines = [
+                `🚛 *DAGSTAAT CHAUFFEURSLOG NL*`,
+                `📅 Datum: ${formatDutchDate(activeDate)}`,
+                `🚚 Trekker: ${day.truckPlate || '-'}`,
+                `🔗 Trailer(s): ${trailersSet.size > 0 ? Array.from(trailersSet).join(', ') : '-'}`,
+                `⏰ Dienst: ${day.shiftStart || '--:--'} t/m ${day.shiftEnd || '--:--'} (Duur: ${minutesToLabel(rtb.shiftDurationMins)})`,
+                `🛣️ KM-stand: ${day.shiftStartKm || '-'} → ${day.shiftEndKm || getLastKnownKmOfDay(day) || '-'} (*Totaal: ${totalKm} km*)`,
+                ``,
+                `⏱️ *Urenoverzicht:*`,
+                `• Rijtijd: ${minutesToLabel(rtb.totalDriveMins)}`,
+                `• Werk (Laden/Lossen/Overig): ${minutesToLabel(rtb.totalWorkMins)}`,
+                `• Pauze/Rust: ${minutesToLabel(rtb.totalRestMins)}`,
+                ``,
+                `📍 *Ritten & Stops:*`
+            ];
+
+            const sorted = [...day.stops].sort((a, b) => (timeToMinutes(a.startTime) ?? 0) - (timeToMinutes(b.startTime) ?? 0));
+            if (sorted.length === 0) {
+                lines.push(`(Geen stops geregistreerd)`);
+            } else {
+                sorted.forEach(s => {
+                    const kmDiff = (Number(s.endKm) > Number(s.startKm)) ? ` (+${Number(s.endKm) - Number(s.startKm)} km)` : '';
+                    const trInfo = s.trailer ? ` [${s.trailer}]` : '';
+                    lines.push(`- ${s.startTime}-${s.endTime || 'nu'} | ${s.type}: ${s.location || '-'}${kmDiff}${trInfo}`);
+                });
+            }
+
+            const text = lines.join('\n');
+
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('Dagstaat gekopieerd! Plak direct in WhatsApp of e-mail.', 'success');
+            } catch (err) {
+                showToast('Kopiëren mislukt, probeer CSV export.', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function exportDayCSV() {
+            const day = getOrCreateDay(activeDate);
+            const rows = [
+                ['Datum', 'Trekker', 'Activiteit', 'Locatie', 'Begintijd', 'Eindtijd', 'Begin_KM', 'Eind_KM', 'Gereden_KM', 'Trailer', 'Opmerking']
+            ];
+
+            const sorted = [...day.stops].sort((a, b) => (timeToMinutes(a.startTime) ?? 0) - (timeToMinutes(b.startTime) ?? 0));
+            sorted.forEach(s => {
+                const start = Number(s.startKm) || 0;
+                const end = Number(s.endKm) || 0;
+                const diff = (end >= start && start > 0) ? (end - start) : 0;
+                rows.push([
+                    day.date,
+                    day.truckPlate || '',
+                    s.type,
+                    s.location || '',
+                    s.startTime || '',
+                    s.endTime || '',
+                    s.startKm || '',
+                    s.endKm || '',
+                    diff,
+                    s.trailer || '',
+                    s.notes || ''
+                ]);
+            });
+
+            downloadCSV(rows, `ChauffeursLog_${day.date}.csv`);
+        }
+
+        function exportMonthCSV() {
+            const monthPrefix = activeDate.slice(0, 7);
+            const matchingDates = Object.keys(appState.days).filter(d => d.startsWith(monthPrefix)).sort();
+
+            const rows = [
+                ['Datum', 'Trekker', 'Start_Dienst', 'Eind_Dienst', 'Begin_KM', 'Eind_KM', 'Totaal_KM', 'Rijtijd_Min', 'Werktijd_Min', 'Pauze_Min', 'Trailers']
+            ];
+
+            matchingDates.forEach(dStr => {
+                const d = appState.days[dStr];
+                const km = calculateTotalDayKm(d);
+                const rtb = evaluateRijtijdenbesluit(d);
+                const trSet = new Set();
+                if (d.activeTrailer) trSet.add(d.activeTrailer);
+                d.stops.forEach(s => { if (s.trailer) trSet.add(s.trailer); });
+
+                rows.push([
+                    d.date,
+                    d.truckPlate || '',
+                    d.shiftStart || '',
+                    d.shiftEnd || '',
+                    d.shiftStartKm || '',
+                    d.shiftEndKm || getLastKnownKmOfDay(d) || '',
+                    km,
+                    rtb.totalDriveMins,
+                    rtb.totalWorkMins,
+                    rtb.totalRestMins,
+                    Array.from(trSet).join(' / ')
+                ]);
+            });
+
+            downloadCSV(rows, `ChauffeursLog_Maand_${monthPrefix}.csv`);
+        }
+
+        function downloadCSV(rows, filename) {
+            const csvContent = '\uFEFF' + rows.map(r =>
+                r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(';')
+            ).join('\n');
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`Bestand ${filename} gedownload!`, 'success');
+        }
+
+        function exportBackupJSON() {
+            const jsonStr = JSON.stringify(appState, null, 2);
+            const blob = new Blob([jsonStr], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `ChauffeursLog_Backup_${getTodayISO()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Volledige back-up opgeslagen!', 'success');
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const imported = JSON.parse(e.target.result);
+                    if (imported && typeof imported.days === 'object') {
+                        appState = { ...defaultAppState, ...imported };
+                        saveAppState();
+                        applySavedTheme();
+                        renderAll();
+                        showToast('Back-up succesvol hersteld!', 'success');
+                    } else {
+                        showToast('Ongeldig back-upbestand.', 'error');
+                    }
+                } catch (err) {
+                    showToast('Fout bij lezen van back-upbestand.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // =========================================================================
+        // 9. NAVIGATIE, MODALS, THEMA & HULPFUNCTIES
+        // =========================================================================
+        function switchTab(tabName) {
+            ['dagstaat', 'rijtijden', 'overzicht'].forEach(t => {
+                document.getElementById(`tab-${t}`).classList.add('hidden');
+                const btn = document.getElementById(`nav-${t}`);
+                btn.className = 'nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold transition relative';
+            });
+
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+            const activeBtn = document.getElementById(`nav-${tabName}`);
+            activeBtn.className = 'nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl text-amber-500 bg-amber-500/10 font-bold transition relative';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function selectDate(newDate) {
+            if (!newDate) return;
+            activeDate = newDate;
+            renderAll();
+        }
+
+        function changeDate(deltaDays) {
+            const [y, m, d] = activeDate.split('-').map(Number);
+            const dateObj = new Date(y, m - 1, d + deltaDays);
+            const offset = dateObj.getTimezoneOffset();
+            const local = new Date(dateObj.getTime() - (offset * 60 * 1000));
+            activeDate = local.toISOString().split('T')[0];
+            renderAll();
+        }
+
+        function openModal(id) {
+            if (id === 'trailer-manage-modal') renderFavoriteTrailersModal();
+            document.getElementById(id).classList.remove('hidden');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                appState.theme = 'light';
+                icon.textContent = '🌙';
+                document.querySelector('meta[name="theme-color"]').setAttribute('content', '#f1f5f9');
+            } else {
+                html.classList.add('dark');
+                appState.theme = 'dark';
+                icon.textContent = '☀️';
+                document.querySelector('meta[name="theme-color"]').setAttribute('content', '#0f172a');
+            }
+            saveAppState();
+        }
+
+        function applySavedTheme() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (appState.theme === 'light') {
+                html.classList.remove('dark');
+                icon.textContent = '🌙';
+            } else {
+                html.classList.add('dark');
+                icon.textContent = '☀️';
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                success: 'bg-emerald-600 text-white border-emerald-400',
+                error: 'bg-rose-600 text-white border-rose-400',
+                info: 'bg-slate-800 text-white border-slate-600'
+            };
+            toast.className = `${colors[type] || colors.info} border px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-bold flex items-center justify-between gap-2 transition-all duration-300 transform translate-y-0 opacity-100`;
+            toast.innerHTML = `<span>${escapeHTML(message)}</span>`;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function escapeHTML(str) {
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            applySavedTheme();
+            renderAll();
+            // Ververs elke 30 seconden zodat lopende ritten en rusttijden live doorlopen
+            setInterval(() => {
+                if (activeDate === getTodayISO()) {
+                    renderAll();
+                }
+            }, 30000);
+        });
+    </script>
+</body>
+</html>
+```
